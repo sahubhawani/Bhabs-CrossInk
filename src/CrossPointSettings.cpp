@@ -554,6 +554,7 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   if (darkModeAppliedBoundary != 0) doc["darkModeAppliedBoundary"] = darkModeAppliedBoundary;
   doc["pluginsEnabled"] = pluginsEnabled;
   doc["pluginHubPromptHidden"] = pluginHubPromptHidden;
+  if (homeLauncherApp[0] != '\0') doc["homeLauncherApp"] = homeLauncherApp;
 }
 
 bool CrossPointSettings::slideSwitchControlsDarkMode() const {
@@ -1054,6 +1055,9 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
     pluginsEnabled = clamp(doc["pluginsEnabled"] | uint8_t{0}, 2, 0);
   }
   pluginHubPromptHidden = clamp(doc["pluginHubPromptHidden"] | uint8_t{0}, 2, 0);
+  const char* launcher = doc["homeLauncherApp"] | "";
+  homeLauncherApp[0] = '\0';
+  if (std::strlen(launcher) < sizeof(homeLauncherApp)) std::strcpy(homeLauncherApp, launcher);
   if (needsResave) requestResave();
   WifiTransmitPower::setLimit(wifiTransmitPower);
   LOG_DBG("CPS", "Settings loaded from file");

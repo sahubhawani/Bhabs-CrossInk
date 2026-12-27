@@ -676,6 +676,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t batteryLogging = 0;
   uint8_t pluginsEnabled = 0;
   uint8_t pluginHubPromptHidden = 0;
+  // SD path of the Dessen app shown instead of the built-in Home; empty = built-in Home.
+  char homeLauncherApp[128] = "";
   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
   uint8_t showHiddenFiles = 0;
   // Prefer embedded EPUB titles/authors in Library; disable for filename-only scans.

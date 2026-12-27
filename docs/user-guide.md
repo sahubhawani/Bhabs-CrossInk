@@ -243,6 +243,8 @@ device model and build.
 
   Themes that show reading stats hide those stats while **Track Reading Stats** is off.
 
+- **Home Launcher** (X3 and X4, with plugins enabled): Use an app from your SD card as the Home screen, or **Built-in**. See [Home Launchers](./home-launchers.md).
+
 - **Swap Library/File Browser** (Minimal and Dashboard themes): Swaps the places of **Library** and **Browse Files** in these themes.
 
 - **UI Scale**: **Small** or **Large** menus and text.

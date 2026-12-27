@@ -1,5 +1,6 @@
 #include "ActivityManager.h"
 
+#include "activities/plugins/DessenAppActivity.h"
 #include "activities/plugins/PluginCatalogActivity.h"
 
 #if CROSSINK_SCALABLE_FONTS
@@ -56,6 +57,7 @@
 #include "settings/ReleaseNotesActivity.h"
 #include "settings/SettingsActivity.h"
 #include "util/BatteryDiagnosticLog.h"
+#include "util/DessenApps.h"
 #include "util/FrontlightPanelActivity.h"
 #include "util/FullScreenMessageActivity.h"
 #include "util/PluginEvents.h"
@@ -1299,6 +1301,18 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, const HalDisplay::Ref
   preferredHomeBookPath.clear();
   returningHomeThroughSettings = false;
 
+#if CROSSINK_DESSEN_APPS
+  if (SETTINGS.pluginsEnabled && DessenApps::isInstalledHomeLauncher(SETTINGS.homeLauncherApp)) {
+    auto launcher = makeUniqueNoThrow<DessenAppActivity>(renderer, mappedInput, SETTINGS.homeLauncherApp,
+                                                         /*homeLauncher=*/true, initialRefreshMode);
+    if (launcher) {
+      replaceActivity(std::move(launcher));
+      return;
+    }
+    LOG_ERR("ACT", "OOM: Home launcher");
+  }
+#endif
+
   if (initialMenuItem == HomeMenuItem::NONE && currentActivity) {
     const auto& activityName = currentActivity->name;
     if (activityName == "FileBrowser") {
@@ -1320,6 +1334,9 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, const HalDisplay::Ref
   replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, initialRefreshMode,
                                                  std::move(initialBookPath)));
 }
+
+void ActivityManager::goToBuiltInHome() { replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput)); }
+
 void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
 
 void ActivityManager::pushActivity(std::unique_ptr<Activity>&& activity) {

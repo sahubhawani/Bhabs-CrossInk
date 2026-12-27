@@ -27,6 +27,7 @@ Welcome to CrossInk, a personal fork of CrossPoint Reader.
 - [Data Cache](./data-cache.md)
 - [Languages](./languages.md)
 - [Plugins](./sd-plugins.md)
+- [Home Launchers](./home-launchers.md)
 - [BOOX Picco](./picco.md)
 - [Web Server Guide](./webserver.md)
 - [Troubleshooting](./troubleshooting.md)

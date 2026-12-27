@@ -263,14 +263,6 @@ bool fallbackEstimatedTimeLeft(const BookReadingStats& stats, const float progre
   return seconds > 0;
 }
 
-bool estimatedTimeLeft(const BookReadingStats& stats, const float progressPercent, uint32_t& seconds) {
-  if (stats.estimatedTimeLeftSeconds > 0) {
-    seconds = stats.estimatedTimeLeftSeconds;
-    return true;
-  }
-  return fallbackEstimatedTimeLeft(stats, progressPercent, seconds);
-}
-
 bool estimateFinishDateFromDailyPace(const BookReadingStats& stats, const ReadingStatsDateTime& today,
                                      const uint32_t estimatedReadingSeconds, ReadingStatsDate& outDate) {
   outDate = {};
@@ -340,7 +332,7 @@ void drawDashboardStats(const GfxRenderer& renderer, const Rect& coverRect, cons
   char startedDate[24];
   char finishDate[24];
   uint32_t estimatedSeconds = 0;
-  const bool hasEstimate = estimatedTimeLeft(bookStats, progressPercent, estimatedSeconds);
+  const bool hasEstimate = DashboardTheme::estimatedTimeLeft(bookStats, progressPercent, estimatedSeconds);
   if (!showStats) {
     if (hasEstimate) {
       formatCompactDuration(estimatedSeconds, value, sizeof(value));
@@ -443,15 +435,6 @@ void drawDashboardStats(const GfxRenderer& renderer, const Rect& coverRect, cons
   formatReadingStatsShortDate(finishDisplayDate, finishDate, sizeof(finishDate));
   drawStatsRow(renderer, coverRect, rowY, finishDate,
                bookStats.isCompleted ? tr(STR_STATS_FINISHED_DATE) : tr(STR_STATS_EST_FINISH_DATE), black);
-}
-
-bool showBookStatsForPath(const std::string& path) {
-  if (!SETTINGS.shouldTrackReadingStats()) return false;
-  if (FsHelpers::hasEpubExtension(path))
-    return BookStatsTracking::isBookEnabled(Epub::cachePathForFilePath(path, "/.crosspoint"));
-  if (FsHelpers::hasXtcExtension(path))
-    return BookStatsTracking::isBookEnabled(Xtc(path, "/.crosspoint").getCachePath());
-  return false;
 }
 
 bool dominantReaderTypeBucket(const GlobalReadingStats& globalStats, ReadingTimeBucket& bucketOut) {
@@ -666,6 +649,23 @@ void drawBookText(const GfxRenderer& renderer, const Rect& text, const RecentBoo
   }
 }
 }  // namespace
+
+bool DashboardTheme::estimatedTimeLeft(const BookReadingStats& stats, const float progressPercent, uint32_t& seconds) {
+  if (stats.estimatedTimeLeftSeconds > 0) {
+    seconds = stats.estimatedTimeLeftSeconds;
+    return true;
+  }
+  return fallbackEstimatedTimeLeft(stats, progressPercent, seconds);
+}
+
+bool DashboardTheme::showBookStatsForPath(const std::string& path) {
+  if (!SETTINGS.shouldTrackReadingStats()) return false;
+  if (FsHelpers::hasEpubExtension(path))
+    return BookStatsTracking::isBookEnabled(Epub::cachePathForFilePath(path, "/.crosspoint"));
+  if (FsHelpers::hasXtcExtension(path))
+    return BookStatsTracking::isBookEnabled(Xtc(path, "/.crosspoint").getCachePath());
+  return false;
+}
 
 Rect DashboardTheme::getHomeCoverRect(const GfxRenderer& renderer) {
   const auto& metrics = UITheme::getInstance().getMetrics();

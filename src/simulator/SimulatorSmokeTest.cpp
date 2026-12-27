@@ -145,6 +145,7 @@
 #include "sync/SyncPending.h"
 #include "sync/SyncState.h"
 #include "util/ButtonShortcutController.h"
+#include "util/DessenApps.h"
 #include "util/Dictionary.h"
 
 extern ActivityManager activityManager;
@@ -9350,6 +9351,134 @@ class SimulatorSmokeTest {
     }
   }
 
+#if CROSSINK_DESSEN_APPS
+  // Drives the installed Home launcher app through its buttons, then breaks it.
+  void tickHomeLauncher() {
+    using Button = MappedInputManager::Button;
+    enum class Screen { Any, Changed, SameAsHome };
+    struct LauncherStep {
+      const char* name;
+      Button button;
+      unsigned long holdMs;
+      const char* activity;
+      Screen screen;
+    };
+    static constexpr LauncherStep steps[] = {
+        {"next-book", Button::Down, 60, "DessenApp", Screen::Changed},
+        {"previous-book", Button::Up, 60, "DessenApp", Screen::SameAsHome},
+        {"browse", Button::Right, 60, "FileBrowser", Screen::Any},
+        {"back-from-browse", Button::Back, 60, "DessenApp", Screen::SameAsHome},
+        {"library", Button::Left, 60, "Library", Screen::Any},
+        {"back-from-library", Button::Back, 60, "DessenApp", Screen::SameAsHome},
+        {"menu", Button::Back, 60, "DessenApp", Screen::Changed},
+        {"settings", Button::Confirm, 60, "Settings", Screen::Any},
+        {"back-from-settings", Button::Back, 60, "DessenApp", Screen::SameAsHome},
+        {"hold-back", Button::Back, 1300, "Home", Screen::Any},
+    };
+    static constexpr unsigned long SETTLE_MS = 1500;
+    static size_t index = 0;
+    static int phase = 0;
+    static unsigned long phaseAt = 0;
+    static uint32_t homeHash = 0;
+    const auto screenHash = [] {
+      RenderLock lock;
+      const uint8_t* pixels = renderer.getFrameBuffer();
+      uint32_t hash = 2166136261u;
+      for (size_t i = 0; i < renderer.getBufferSize(); ++i) hash = (hash ^ pixels[i]) * 16777619u;
+      return hash;
+    };
+    const auto enter = [&](const int next) {
+      phase = next;
+      phaseAt = millis();
+    };
+    const unsigned long elapsed = millis() - phaseAt;
+
+    switch (phase) {
+      case 0: {
+        const char* path = std::getenv("CROSSINK_SIMULATOR_SMOKE_BOOK");
+        const std::string first = path ? path : "", second = "/books/second.epub";
+        if (!Storage.exists(second.c_str())) fail("Second Home launcher book is missing");
+        RECENT_BOOKS.addOrUpdateBook(second, "Second Book", "Second Author", "");
+        RECENT_BOOKS.addOrUpdateBook(first, "Great Expectations", "Charles Dickens", "");
+        BookReadingStats stats{};
+        stats.totalReadingSeconds = 22800;
+        stats.estimatedTimeLeftSeconds = 17220;
+        stats.totalPagesTurned = 412;
+        stats.sessionCount = 14;
+        stats.readingSpeed.words = 105640;
+        stats.readingSpeed.seconds = 22800;
+        stats.readingSpeed.samples = BookReadingSpeed::minimumSamples;
+        Epub epub(first, "/.crosspoint");
+        epub.setupCacheDir();
+        if (!stats.save(epub.getCachePath())) fail("Cannot save Home launcher statistics");
+        RecentBookProgress::saveCachedEpubPercent(epub.getCachePath(), 57.0f);
+        GlobalReadingStats all{};
+        all.totalReadingSeconds = 463200;
+        all.completedBooks = 23;
+        all.totalPagesTurned = 8920;
+        if (!all.save()) fail("Cannot save Home launcher totals");
+        SETTINGS.pluginsEnabled = 1;
+        const auto launchers = DessenApps::scanHomeLaunchers();
+        if (launchers.size() != 1 || launchers[0].title != "Numbers Home") fail("Home launcher was not found");
+        strlcpy(SETTINGS.homeLauncherApp, launchers[0].appPath.c_str(), sizeof(SETTINGS.homeLauncherApp));
+        activityManager.goHome();
+        enter(1);
+        return;
+      }
+      case 1:
+        if (elapsed < SETTLE_MS * 2) return;  // the first Home also makes the cover thumbnail
+        if (!activityManager.isCurrentActivityNamed("DessenApp")) fail("Home launcher did not open");
+        homeHash = screenHash();
+        captureStatusBarScreen("home-launcher");
+        enter(2);
+        return;
+      case 2:
+        mappedInputManager.simulatorInjectPress(steps[index].button);
+        enter(3);
+        return;
+      case 3:
+        if (elapsed < steps[index].holdMs) return;
+        mappedInputManager.simulatorInjectRelease(steps[index].button);
+        enter(4);
+        return;
+      case 4: {
+        if (elapsed < SETTLE_MS) return;
+        const LauncherStep& step = steps[index];
+        captureStatusBarScreen((std::string("home-launcher-") + step.name).c_str());
+        if (!activityManager.isCurrentActivityNamed(step.activity))
+          fail("Home launcher step %s: wrong screen", step.name);
+        if (step.screen != Screen::Any && (screenHash() == homeHash) != (step.screen == Screen::SameAsHome))
+          fail("Home launcher step %s: wrong contents", step.name);
+        enter(++index < std::size(steps) ? 2 : 5);
+        return;
+      }
+      case 5: {
+        // A damaged app must leave a usable Home, not a blank screen or a loop.
+        FsFile file;
+        if (!Storage.openFileForWrite("SMOKE", SETTINGS.homeLauncherApp, file)) fail("Cannot damage the launcher");
+        const std::array<uint8_t, 64> junk{};
+        file.write(junk.data(), junk.size());
+        file.close();
+        activityManager.goHome();
+        enter(6);
+        return;
+      }
+      case 6:
+        if (elapsed < SETTLE_MS) return;
+        if (!activityManager.isCurrentActivityNamed("Home")) fail("Damaged launcher did not fall back to Home");
+        Storage.remove(SETTINGS.homeLauncherApp);
+        activityManager.goHome();
+        enter(7);
+        return;
+      default:
+        if (elapsed < SETTLE_MS) return;
+        if (!activityManager.isCurrentActivityNamed("Home")) fail("Missing launcher did not fall back to Home");
+        LOG_INF("SMOKE", "Simulator smoke test passed: Home launcher app");
+        std::_Exit(0);
+    }
+  }
+#endif
+
   void tickCalibration() {
     if (std::getenv("CROSSINK_SIMULATOR_SMOKE_THEME_CALIBRATION")) {
       RenderLock lock;
@@ -11108,6 +11237,12 @@ class SimulatorSmokeTest {
       tickSupportExport();
       return;
     }
+#if CROSSINK_DESSEN_APPS
+    if (std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_LAUNCHER")) {
+      tickHomeLauncher();
+      return;
+    }
+#endif
     if (std::getenv("CROSSINK_SIMULATOR_SMOKE_CALIBRATION")) {
       tickCalibration();
       return;

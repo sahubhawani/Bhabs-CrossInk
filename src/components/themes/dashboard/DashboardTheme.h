@@ -34,4 +34,8 @@ class DashboardTheme : public MinimalTheme {
   void drawSleepScreen(const GfxRenderer& renderer, const RecentBook& book, const BookReadingStats* stats,
                        const GlobalReadingStats* globalStats, float progressPercent = -1.0f,
                        const char* currentChapterTitle = nullptr, bool inverted = false) const;
+
+  // Shared with Home launcher apps so both show the same figures.
+  static bool estimatedTimeLeft(const BookReadingStats& stats, float progressPercent, uint32_t& seconds);
+  static bool showBookStatsForPath(const std::string& path);
 };

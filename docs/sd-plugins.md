@@ -50,6 +50,11 @@ You can download the Hub itself from
 [Plugin Hub releases](https://github.com/crosspoint-reader/crosspoint-plugin-hub/releases)
 if its on-reader download is unavailable.
 
+## Use a plugin as your Home screen
+
+On X3 and X4, some plugins can replace the Home screen. See
+[Home Launchers](./home-launchers.md).
+
 ## Open and set up a plugin
 
 ### On the reader
