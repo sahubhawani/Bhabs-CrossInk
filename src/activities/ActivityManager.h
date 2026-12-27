@@ -215,6 +215,8 @@ class ActivityManager {
   void goToCrashReport();
   void goHome(HomeMenuItem initialMenuItem = HomeMenuItem::NONE,
               HalDisplay::RefreshMode initialRefreshMode = HalDisplay::FAST_REFRESH);
+  // Skips the chosen Home launcher app: the way out of one, and the fallback when it fails.
+  void goToBuiltInHome();
 
   // This will move current activity to stack instead of deleting it
   void pushActivity(std::unique_ptr<Activity>&& activity);
@@ -237,6 +239,8 @@ class ActivityManager {
   // gestures until it is dismissed.
   bool blocksGlobalInput() const;
   bool isHomeActivity() const;
+  // False during a C3 network boot, whose smaller render stack cannot decode cover images.
+  bool canDecodeImagesWhileRendering() const { return hasReaderRenderStack; }
   bool canSyncOpenEpubOverUsb() const;
   bool closeOpenEpubForUsbSync(std::string& path);
   bool isReaderActivity() const;

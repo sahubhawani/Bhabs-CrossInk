@@ -191,6 +191,36 @@ void drawMissingBookCover(const GfxRenderer& renderer, const Rect& coverRect, co
   }
 }
 
+void drawBookCover(const GfxRenderer& renderer, const Rect& coverRect, const RecentBook& book,
+                   const Color backgroundColor) {
+  bool hasCover = false;
+  const std::string coverBmpPath = coverPathForRect(book, coverRect);
+  if (!coverBmpPath.empty() && Storage.exists(coverBmpPath.c_str())) {
+    FsFile file;
+    if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
+      Bitmap bitmap(file);
+      if (bitmap.parseHeaders() == BmpReaderError::Ok) {
+        const Rect bitmapRect = fittedBitmapRect(bitmap, coverRect);
+        renderer.fillRoundedRect(coverRect.x, coverRect.y, coverRect.width, coverRect.height, kCoverCornerRadius,
+                                 backgroundColor);
+        renderer.fillRoundedRect(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height, kCoverCornerRadius,
+                                 Color::White);
+        renderer.drawBitmap(bitmap, bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height);
+        renderer.maskRoundedRectOutsideCorners(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height,
+                                               kCoverCornerRadius, backgroundColor);
+        renderer.drawRoundedRect(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height, 1, kCoverCornerRadius,
+                                 true);
+        hasCover = true;
+      }
+      file.close();
+    }
+  }
+
+  if (!hasCover) {
+    drawMissingBookCover(renderer, coverRect, book);
+  }
+}
+
 void drawRightAlignedText(const GfxRenderer& renderer, const int fontId, const Rect& bounds, const int y,
                           const char* text, const bool bold = false, const bool black = true) {
   const EpdFontFamily::Style style = bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
@@ -619,36 +649,6 @@ void drawBookText(const GfxRenderer& renderer, const Rect& text, const RecentBoo
   }
 }
 }  // namespace
-
-void DashboardTheme::drawBookCover(const GfxRenderer& renderer, const Rect& coverRect, const RecentBook& book,
-                                   const Color backgroundColor) {
-  bool hasCover = false;
-  const std::string coverBmpPath = coverPathForRect(book, coverRect);
-  if (!coverBmpPath.empty() && Storage.exists(coverBmpPath.c_str())) {
-    FsFile file;
-    if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
-      Bitmap bitmap(file);
-      if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-        const Rect bitmapRect = fittedBitmapRect(bitmap, coverRect);
-        renderer.fillRoundedRect(coverRect.x, coverRect.y, coverRect.width, coverRect.height, kCoverCornerRadius,
-                                 backgroundColor);
-        renderer.fillRoundedRect(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height, kCoverCornerRadius,
-                                 Color::White);
-        renderer.drawBitmap(bitmap, bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height);
-        renderer.maskRoundedRectOutsideCorners(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height,
-                                               kCoverCornerRadius, backgroundColor);
-        renderer.drawRoundedRect(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height, 1, kCoverCornerRadius,
-                                 true);
-        hasCover = true;
-      }
-      file.close();
-    }
-  }
-
-  if (!hasCover) {
-    drawMissingBookCover(renderer, coverRect, book);
-  }
-}
 
 bool DashboardTheme::estimatedTimeLeft(const BookReadingStats& stats, const float progressPercent, uint32_t& seconds) {
   if (stats.estimatedTimeLeftSeconds > 0) {

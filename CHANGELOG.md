@@ -2,7 +2,7 @@
 
 ### Added
 
-- Choose the new **Numbers** theme on button readers for a Home screen that shows your progress as a grid of 100 squares, reading stats for the current book, and totals for all books.
+- On X3 and X4, choose an app from your SD card as your Home screen in **Settings > Display > Home Launcher**. Apps use FreeInk's Dessen runtime. **Numbers Home**, included in the source, shows your progress as a grid of 100 squares, reading stats for recent books, and totals for all books.
 
 ## [v2.1.0] - 2026-12-22
 

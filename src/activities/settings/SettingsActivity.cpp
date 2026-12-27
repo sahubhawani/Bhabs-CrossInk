@@ -29,6 +29,7 @@
 #include "FontSelectionActivity.h"
 #include "HyphenationManagerActivity.h"
 #include "activities/home/FileBrowserActivity.h"
+#include "util/DessenApps.h"
 #include "util/PluginEvents.h"
 #if CROSSINK_SCALABLE_FONTS
 #include "TtfRenderOptionsActivity.h"
@@ -1705,6 +1706,28 @@ void SettingsActivity::toggleCurrentSetting() {
         requestUpdate();
         return;
       }
+#if CROSSINK_DESSEN_APPS
+      case SettingAction::HomeLauncher: {
+        auto launchers = DessenApps::scanHomeLaunchers();
+        std::vector<std::string> options{tr(STR_HOME_LAUNCHER_BUILT_IN)};
+        options.reserve(launchers.size() + 1);
+        int current = 0;
+        for (const auto& launcher : launchers) {
+          options.push_back(launcher.title);
+          if (launcher.appPath == SETTINGS.homeLauncherApp) current = static_cast<int>(options.size()) - 1;
+        }
+        optionPopup.show(StrId::STR_HOME_LAUNCHER, options, current,
+                         [this, launchers = std::move(launchers)](const int idx) {
+                           const std::string path = idx > 0 ? launchers[idx - 1].appPath : std::string{};
+                           if (path.size() >= sizeof(SETTINGS.homeLauncherApp)) return;
+                           strcpy(SETTINGS.homeLauncherApp, path.c_str());
+                           SETTINGS.saveToFile();
+                           rebuildSettingsLists();
+                         });
+        requestUpdate();
+        return;
+      }
+#endif
       case SettingAction::OPDSBrowser:
         startActivityForResult(std::make_unique<OpdsServerListActivity>(renderer, mappedInput), resultHandler);
         break;
@@ -1939,6 +1962,12 @@ std::string SettingsActivity::settingValueText(const SettingInfo& setting) {
     return folder == "/" || slash == std::string::npos ? folder : folder.substr(slash + 1);
   }
   if (setting.action == SettingAction::Plugins) return SETTINGS.pluginsEnabled ? tr(STR_ENABLED) : tr(STR_DISABLED);
+#if CROSSINK_DESSEN_APPS
+  if (setting.action == SettingAction::HomeLauncher) {
+    const auto title = DessenApps::homeLauncherTitle(SETTINGS.homeLauncherApp);
+    return title.empty() ? tr(STR_HOME_LAUNCHER_BUILT_IN) : title;
+  }
+#endif
   if (settingShowsNavigationCaret(setting)) return ">";
   if (setting.type == SettingType::TOGGLE && setting.valuePtr != nullptr) {
     return SETTINGS.*(setting.valuePtr) ? tr(STR_ON) : tr(STR_OFF);

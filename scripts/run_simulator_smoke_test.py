@@ -43,7 +43,6 @@ THEMES = {
     "carousel": 4,
     "dashboard": 6,
     "cover-grid": 7,
-    "numbers": 8,
 }
 
 
@@ -492,7 +491,14 @@ def run_smoke(args: argparse.Namespace) -> int:
         if args.screen_calibration or args.theme_calibration:
             env["CROSSINK_SIMULATOR_SMOKE_CALIBRATION"] = "1"
             env["CROSSINK_CALIBRATION_PATH"] = str(temp_root / "device-calibration.nvs")
-        if args.theme_calibration:
+        if args.home_launcher:
+            from build_dessen_app import build as build_dessen_app
+            build_dessen_app(ROOT / "apps" / "numbers-home", temp_root / "fs_" / "plugins")
+            shutil.copy2(DEFAULT_BOOK, temp_root / "fs_" / "books" / "second.epub")
+            env["CROSSINK_SIMULATOR_SMOKE_HOME_LAUNCHER"] = "1"
+            if args.about_captures:
+                env["CROSSINK_SIMULATOR_SMOKE_STATUS_BAR_CAPTURES"] = str(Path(args.about_captures).resolve())
+        if args.theme_calibration or args.home_launcher:
             # Add a real cover to the disposable book so this mode exercises
             # thumbnail generation as well as the injected pixel-pattern artwork.
             target = temp_root / "fs_" / simulator_book_path.lstrip("/")
@@ -516,6 +522,7 @@ def run_smoke(args: argparse.Namespace) -> int:
                         data = text.encode("utf-8")
                         archive.writestr(str(Path(info.filename).parent / "dashboard-cover.png"), png)
                     archive.writestr(info, data)
+        if args.theme_calibration:
             env["CROSSINK_SIMULATOR_SMOKE_THEME_CALIBRATION"] = "1"
         if args.status_bar_lifecycle:
             env["CROSSINK_SIMULATOR_SMOKE_STATUS_BAR_LIFECYCLE"] = "1"
@@ -903,6 +910,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--centered-status-bar", action="store_true", help="Check Center Status Bar and Separator rows, popups and persistence")
     parser.add_argument("--status-bar-feature", action="store_true", help="Check status bar visibility, independent sizes, disk reload and rendered theme/orientation matrix")
     parser.add_argument("--theme-calibration", action="store_true", help="Check Minimal/Dashboard home and sleep artwork against calibrated bounds")
+    parser.add_argument("--home-launcher", action="store_true", help="Check the numbers-home Dessen app as Home, its buttons and the fallback when it breaks (button profiles; needs the ESP32-C3 compiler); captures via --about-captures")
     parser.add_argument("--screen-calibration", action="store_true", help="Check screen calibration button/touch editing, save, cancel, reset and rotations")
     parser.add_argument("--receive-folder", action="store_true", help="Check receive folder selection, navigation and cancellation")
     parser.add_argument("--receive-folder-captures", help="Directory for receive folder picker framebuffer captures (PGM)")
@@ -970,6 +978,8 @@ def parse_args() -> argparse.Namespace:
         parser.error("--truncate-recents requires --recent-books")
     if args.next_chapter_prefetch and args.book == str(DEFAULT_BOOK):
         args.book = str(ROOT / "test" / "epubs" / "font-prewarm-benchmark.epub")
+    if args.home_launcher and args.env not in ("simulator", "simulator-X3"):
+        parser.error("--home-launcher requires a button simulator")
     if args.touch_availability and args.env not in ("sticky-simulator", "x4-pro-simulator"):
         parser.error("--touch-availability requires a touch simulator")
     if args.settings_back and args.env not in ("x4-pro-simulator", "sticky-simulator"):
