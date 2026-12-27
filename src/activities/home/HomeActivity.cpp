@@ -44,6 +44,7 @@
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
+#include "components/themes/numbers/NumbersTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -262,9 +263,15 @@ HomeMenuEntries buildHomeMenuItems(bool hasPlugins, bool hasReadingStats, bool h
   return items;
 }
 
+bool isNumbersTheme() {
+  return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::NUMBERS;
+}
+
 HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks, bool hasClippings) {
   HomeMenuEntries items;
-  if (SETTINGS.isLibraryFileBrowserSwapped()) {
+  if (isNumbersTheme()) {
+    // Library and Browse Files have their own front buttons on this Home screen.
+  } else if (SETTINGS.isLibraryFileBrowserSwapped()) {
     items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
   } else {
     items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
@@ -281,6 +288,7 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   }
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
+  if (isNumbersTheme()) items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
   return items;
 }
 
@@ -329,7 +337,7 @@ bool isDashboardTheme() {
   return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::DASHBOARD;
 }
 
-bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme(); }
+bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme() || isNumbersTheme(); }
 
 bool showMinimalHomeButtonHints(const MappedInputManager& mappedInput) { return !mappedInput.hasTouch(); }
 
@@ -339,7 +347,7 @@ bool isAnyFrontButtonPressed(const MappedInputManager& mappedInput) {
          mappedInput.isFrontButtonPressed(HalGPIO::BTN_LEFT) || mappedInput.isFrontButtonPressed(HalGPIO::BTN_RIGHT);
 }
 
-int minimalHomeNavCount(const bool hasCurrentBook) { return hasCurrentBook ? 4 : 3; }
+int minimalHomeNavCount(const bool hasCurrentBook) { return hasCurrentBook || isNumbersTheme() ? 4 : 3; }
 
 std::string exactHomeCoverPath(const RecentBook& book, const Rect& coverRect) {
   if (book.coverBmpPath.empty()) {
@@ -658,8 +666,11 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
       static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA_CAROUSEL;
   const bool isMinimal = isMinimalTheme();
   const bool isDashboard = isDashboardTheme();
+  const bool isNumbers = isNumbersTheme();
   const Rect homeCover = isDashboard ? DashboardTheme::getHomeCoverRect(renderer)
-                                     : (isMinimal ? MinimalTheme::getHomeCoverRect(renderer) : Rect{});
+                         : isNumbers ? NumbersTheme::getHomeCoverRect(renderer)
+                         : isMinimal ? MinimalTheme::getHomeCoverRect(renderer)
+                                     : Rect{};
   const size_t recentBookCount = recentBooks.size();
   // Home only loads kMaxCachedBooks recents; fixed storage avoids an aborting std::vector allocation on low heap.
   std::array<char, kMaxCachedBooks> bookUpdated{};
@@ -738,7 +749,7 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
         // Non-carousel: generate the active theme's thumbnail size.
         const bool supportsExactHomeThumb =
             FsHelpers::hasEpubExtension(book.path) || FsHelpers::hasXtcExtension(book.path);
-        const bool useExactHomeThumb = (isDashboard || isMinimal) && supportsExactHomeThumb;
+        const bool useExactHomeThumb = (isDashboard || isNumbers || isMinimal) && supportsExactHomeThumb;
         // Never pass fully clipped bounds to converters: zero dimensions select
         // their default thumbnail size instead of the layout's image size.
         if (useExactHomeThumb && (homeCover.width <= 0 || homeCover.height <= 0)) continue;
@@ -1045,7 +1056,7 @@ void HomeActivity::updateHighlightedBookContext(const bool allowChapterTitleRead
   if (idx >= 0) {
     const RecentBook& book = recentBooks[idx];
     const bool isEpub = FsHelpers::hasEpubExtension(book.path);
-    const bool loadChapterTitle = isDashboardTheme();
+    const bool loadChapterTitle = isDashboardTheme() || isNumbersTheme();
     if (useCachedStats) {
       currentBookStats = visibleRecentBookStats(book, cachedBookStats[idx]);
       currentBookProgressPercent = cachedBookProgress[idx];
@@ -1609,8 +1620,10 @@ void HomeActivity::loop() {
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
             break;
-          case HomeMenuAction::ContinueReading:
           case HomeMenuAction::Settings:
+            onSettingsOpen();
+            break;
+          case HomeMenuAction::ContinueReading:
             break;
         }
       };
@@ -1715,6 +1728,17 @@ void HomeActivity::loop() {
     }
 
     auto activateMinimalHomeNav = [this](int index) {
+      if (isNumbersTheme() && index > 0) {
+        // Same order as the button hints: Menu, Read, Library, Browse.
+        if (index == 1) {
+          onContinueReading();
+        } else if (index == 2) {
+          onLibraryOpen();
+        } else {
+          onFileBrowserOpen();
+        }
+        return;
+      }
       switch (index) {
         case 0:
           minimalMenuOpen = true;
@@ -1776,7 +1800,7 @@ void HomeActivity::loop() {
       return;
     }
     if (releasedFrontButton == HalGPIO::BTN_RIGHT) {
-      if (!recentBooks.empty()) {
+      if (homeNavCount > 3) {
         minimalHomeNavIndex = 3;
         activateMinimalHomeNav(minimalHomeNavIndex);
       }
@@ -2238,11 +2262,11 @@ void HomeActivity::render(RenderLock&&) {
     coverRectW = safe.width;
     coverRectH = metrics.homeCoverTileHeight;
 
-    GUI.drawRecentBookCover(renderer, Rect{safe.x, homeTop, safe.width, metrics.homeCoverTileHeight}, recentBooks,
-                            selectorIndex, coverRendered, coverBufferStored, bufferRestored,
-                            std::bind(&HomeActivity::storeCoverBuffer, this),
-                            (isDashboardTheme() || hasAnyBookStats(currentBookStats)) ? &currentBookStats : nullptr,
-                            currentBookProgressPercent, &globalStats, currentBookChapterTitle.c_str());
+    GUI.drawRecentBookCover(
+        renderer, Rect{safe.x, homeTop, safe.width, metrics.homeCoverTileHeight}, recentBooks, selectorIndex,
+        coverRendered, coverBufferStored, bufferRestored, std::bind(&HomeActivity::storeCoverBuffer, this),
+        (isDashboardTheme() || isNumbersTheme() || hasAnyBookStats(currentBookStats)) ? &currentBookStats : nullptr,
+        currentBookProgressPercent, &globalStats, currentBookChapterTitle.c_str());
 
     const int homeNavCount = minimalHomeNavCount(!recentBooks.empty());
     if (minimalHomeNavIndex >= homeNavCount) {
@@ -2250,9 +2274,14 @@ void HomeActivity::render(RenderLock&&) {
     }
     if (showMinimalHomeButtonHints(mappedInput)) {
       MinimalTheme::setHomeButtonHintSelection(minimalHomeNavIndex);
-      GUI.drawButtonHints(renderer, tr(STR_MENU),
-                          SETTINGS.isLibraryFileBrowserSwapped() ? tr(STR_LIBRARY) : tr(STR_BROWSE),
-                          tr(STR_SETTINGS_SHORT), recentBooks.empty() ? "" : tr(STR_READ));
+      const char* readLabel = recentBooks.empty() ? "" : tr(STR_READ);
+      if (isNumbersTheme()) {
+        GUI.drawButtonHints(renderer, tr(STR_MENU), readLabel, tr(STR_LIBRARY), tr(STR_BROWSE));
+      } else {
+        GUI.drawButtonHints(renderer, tr(STR_MENU),
+                            SETTINGS.isLibraryFileBrowserSwapped() ? tr(STR_LIBRARY) : tr(STR_BROWSE),
+                            tr(STR_SETTINGS_SHORT), readLabel);
+      }
     }
 
     displayHomeBuffer();

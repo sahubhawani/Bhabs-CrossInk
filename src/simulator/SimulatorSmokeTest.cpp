@@ -138,6 +138,7 @@
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
+#include "components/themes/numbers/NumbersTheme.h"
 #include "simulator/SimulatorHomeKeyInput.h"
 #include "sync/BookSyncFile.h"
 #include "sync/SyncIds.h"
@@ -2271,6 +2272,93 @@ struct ScreenCalibrationSmokeTest {
       }
     }
     return true;
+  }
+  // Numbers drops tile rows as calibration narrows the screen. It must never
+  // draw outside the safe area, and must drop them all rather than overlap.
+  static bool numbersHome(const StatusBarFeatureSmokeTest::Capture& capture) {
+    const auto originalInsets = renderer.getViewableInsets();
+    const auto originalOrientation = renderer.getOrientation();
+    const auto originalTheme = SETTINGS.uiTheme;
+    const auto originalTracking = SETTINGS.trackReadingStats;
+    SETTINGS.uiTheme = CrossPointSettings::NUMBERS;
+    UITheme::getInstance().reload();
+    RecentBook book;
+    book.path = "/books/calibration.epub";
+    book.title = "Great Expectations";
+    book.author = "Charles Dickens";
+    Epub epub(book.path, "/.crosspoint");
+    BookReadingStats stats{};
+    stats.totalReadingSeconds = 22800;
+    stats.estimatedTimeLeftSeconds = 17220;
+    stats.totalPagesTurned = 412;
+    stats.sessionCount = 14;
+    stats.readingSpeed.words = 105640;
+    stats.readingSpeed.seconds = 22800;
+    stats.readingSpeed.samples = BookReadingSpeed::minimumSamples;
+    GlobalReadingStats global{};
+    global.totalReadingSeconds = 463200;
+    global.completedBooks = 23;
+    global.totalPagesTurned = 8920;
+    bool valid = true;
+    const ScreenInsets cases[] = {ScreenInsets{}, ScreenInsets{{{32, 32, 32, 32}}}, ScreenInsets{{{0, 100, 0, 100}}},
+                                  ScreenInsets{{{100, 0, 100, 0}}}};
+    for (unsigned index = 0; index < std::size(cases); ++index) {
+      renderer.setViewableInsets(cases[index]);
+      for (unsigned rotation = 0; rotation < 4; ++rotation) {
+        renderer.setOrientation(static_cast<GfxRenderer::Orientation>(rotation));
+        const auto cover = NumbersTheme::getHomeCoverRect(renderer);
+        if (!themeCoverFixture(epub, cover.width, cover.height, true)) return false;
+        const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+        const auto& metrics = UITheme::getInstance().getMetrics();
+        const int top = metrics.homeTopPadding + UITheme::getHeaderRect(renderer, 0).y - metrics.topPadding;
+        for (const char* state : {"tracked", "untracked", "empty", "extreme"}) {
+          const bool empty = std::strcmp(state, "empty") == 0;
+          const bool extreme = std::strcmp(state, "extreme") == 0;
+          SETTINGS.trackReadingStats = std::strcmp(state, "untracked") != 0;
+          RecentBook shown = book;
+          shown.coverBmpPath = "/calibration-cover.bmp";
+          BookReadingStats shownStats = stats;
+          if (extreme) {
+            shown.title = "\xD0\x92\xD0\xBE\xD0\xB9\xD0\xBD\xD0\xB0 A long title that needs truncating on every screen";
+            shownStats.totalPagesTurned = shownStats.totalReadingSeconds = UINT32_MAX;
+            shownStats.estimatedTimeLeftSeconds = UINT32_MAX;
+          }
+          renderer.clearScreen();
+          if (rotation == 0)
+            GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
+          bool rendered = false, stored = false, restored = false;
+          GUI.drawRecentBookCover(
+              renderer, Rect{safe.x, top, safe.width, metrics.homeCoverTileHeight},
+              empty ? std::vector<RecentBook>{} : std::vector<RecentBook>{shown}, 0, rendered, stored, restored,
+              [] { return false; }, empty ? nullptr : &shownStats, empty ? -1.0f : (extreme ? 100.0f : 57.0f), &global,
+              "Chapter 34");
+          for (int y = 0; y < renderer.getScreenHeight() && valid; ++y) {
+            for (int x = 0; x < renderer.getScreenWidth(); ++x) {
+              if (!renderer.isPixelBlack(x, y) ||
+                  (x >= safe.x && y >= safe.y && x < safe.x + safe.width && y < safe.y + safe.height))
+                continue;
+              LOG_ERR("SMOKE", "Numbers Home: %s case=%u rotation=%u pixel=%d,%d", state, index, rotation, x, y);
+              valid = false;
+              break;
+            }
+          }
+          if (!empty) valid &= coverPixels(cover);
+          if (rotation == 0) {
+            // Home repaints the header over its restored cover snapshot.
+            const auto header = UITheme::getHeaderRect(renderer, metrics.homeTopPadding);
+            valid &= cover.y >= header.y + header.height;
+            GUI.drawButtonHints(renderer, tr(STR_MENU), empty ? "" : tr(STR_READ), tr(STR_LIBRARY), tr(STR_BROWSE));
+            capture(std::string("numbers-home-") + state + "-" + std::to_string(index));
+          }
+        }
+      }
+    }
+    SETTINGS.trackReadingStats = originalTracking;
+    SETTINGS.uiTheme = originalTheme;
+    UITheme::getInstance().reload();
+    renderer.setOrientation(originalOrientation);
+    renderer.setViewableInsets(originalInsets);
+    return valid;
   }
   static bool themeArtwork(const StatusBarFeatureSmokeTest::Capture& capture) {
     const auto originalInsets = renderer.getViewableInsets();
@@ -9356,6 +9444,9 @@ class SimulatorSmokeTest {
       if (!ScreenCalibrationSmokeTest::themeArtwork(
               [this](const std::string& name) { captureStatusBarScreen(name.c_str()); }))
         fail("Theme calibration artwork escaped the safe area");
+      if (!ScreenCalibrationSmokeTest::numbersHome(
+              [this](const std::string& name) { captureStatusBarScreen(name.c_str()); }))
+        fail("Numbers Home escaped the safe area");
       if (!ScreenCalibrationSmokeTest::themeCoverGeneration(
               [this](const std::string& name) { captureStatusBarScreen(name.c_str()); }))
         fail("Theme thumbnail generation did not match its displayed size");

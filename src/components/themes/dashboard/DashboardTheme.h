@@ -1,6 +1,9 @@
 #pragma once
 
+#include <GfxRenderer.h>
+
 #include <cstdint>
+#include <string>
 
 #include "components/themes/minimal/MinimalTheme.h"
 
@@ -34,4 +37,10 @@ class DashboardTheme : public MinimalTheme {
   void drawSleepScreen(const GfxRenderer& renderer, const RecentBook& book, const BookReadingStats* stats,
                        const GlobalReadingStats* globalStats, float progressPercent = -1.0f,
                        const char* currentChapterTitle = nullptr, bool inverted = false) const;
+
+  // Building blocks shared with NumbersTheme.
+  static void drawBookCover(const GfxRenderer& renderer, const Rect& coverRect, const RecentBook& book,
+                            Color backgroundColor);
+  static bool estimatedTimeLeft(const BookReadingStats& stats, float progressPercent, uint32_t& seconds);
+  static bool showBookStatsForPath(const std::string& path);
 };

@@ -191,36 +191,6 @@ void drawMissingBookCover(const GfxRenderer& renderer, const Rect& coverRect, co
   }
 }
 
-void drawBookCover(const GfxRenderer& renderer, const Rect& coverRect, const RecentBook& book,
-                   const Color backgroundColor) {
-  bool hasCover = false;
-  const std::string coverBmpPath = coverPathForRect(book, coverRect);
-  if (!coverBmpPath.empty() && Storage.exists(coverBmpPath.c_str())) {
-    FsFile file;
-    if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
-      Bitmap bitmap(file);
-      if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-        const Rect bitmapRect = fittedBitmapRect(bitmap, coverRect);
-        renderer.fillRoundedRect(coverRect.x, coverRect.y, coverRect.width, coverRect.height, kCoverCornerRadius,
-                                 backgroundColor);
-        renderer.fillRoundedRect(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height, kCoverCornerRadius,
-                                 Color::White);
-        renderer.drawBitmap(bitmap, bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height);
-        renderer.maskRoundedRectOutsideCorners(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height,
-                                               kCoverCornerRadius, backgroundColor);
-        renderer.drawRoundedRect(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height, 1, kCoverCornerRadius,
-                                 true);
-        hasCover = true;
-      }
-      file.close();
-    }
-  }
-
-  if (!hasCover) {
-    drawMissingBookCover(renderer, coverRect, book);
-  }
-}
-
 void drawRightAlignedText(const GfxRenderer& renderer, const int fontId, const Rect& bounds, const int y,
                           const char* text, const bool bold = false, const bool black = true) {
   const EpdFontFamily::Style style = bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
@@ -261,14 +231,6 @@ bool fallbackEstimatedTimeLeft(const BookReadingStats& stats, const float progre
   }
   seconds = static_cast<uint32_t>(estimate + 0.5f);
   return seconds > 0;
-}
-
-bool estimatedTimeLeft(const BookReadingStats& stats, const float progressPercent, uint32_t& seconds) {
-  if (stats.estimatedTimeLeftSeconds > 0) {
-    seconds = stats.estimatedTimeLeftSeconds;
-    return true;
-  }
-  return fallbackEstimatedTimeLeft(stats, progressPercent, seconds);
 }
 
 bool estimateFinishDateFromDailyPace(const BookReadingStats& stats, const ReadingStatsDateTime& today,
@@ -340,7 +302,7 @@ void drawDashboardStats(const GfxRenderer& renderer, const Rect& coverRect, cons
   char startedDate[24];
   char finishDate[24];
   uint32_t estimatedSeconds = 0;
-  const bool hasEstimate = estimatedTimeLeft(bookStats, progressPercent, estimatedSeconds);
+  const bool hasEstimate = DashboardTheme::estimatedTimeLeft(bookStats, progressPercent, estimatedSeconds);
   if (!showStats) {
     if (hasEstimate) {
       formatCompactDuration(estimatedSeconds, value, sizeof(value));
@@ -443,15 +405,6 @@ void drawDashboardStats(const GfxRenderer& renderer, const Rect& coverRect, cons
   formatReadingStatsShortDate(finishDisplayDate, finishDate, sizeof(finishDate));
   drawStatsRow(renderer, coverRect, rowY, finishDate,
                bookStats.isCompleted ? tr(STR_STATS_FINISHED_DATE) : tr(STR_STATS_EST_FINISH_DATE), black);
-}
-
-bool showBookStatsForPath(const std::string& path) {
-  if (!SETTINGS.shouldTrackReadingStats()) return false;
-  if (FsHelpers::hasEpubExtension(path))
-    return BookStatsTracking::isBookEnabled(Epub::cachePathForFilePath(path, "/.crosspoint"));
-  if (FsHelpers::hasXtcExtension(path))
-    return BookStatsTracking::isBookEnabled(Xtc(path, "/.crosspoint").getCachePath());
-  return false;
 }
 
 bool dominantReaderTypeBucket(const GlobalReadingStats& globalStats, ReadingTimeBucket& bucketOut) {
@@ -666,6 +619,53 @@ void drawBookText(const GfxRenderer& renderer, const Rect& text, const RecentBoo
   }
 }
 }  // namespace
+
+void DashboardTheme::drawBookCover(const GfxRenderer& renderer, const Rect& coverRect, const RecentBook& book,
+                                   const Color backgroundColor) {
+  bool hasCover = false;
+  const std::string coverBmpPath = coverPathForRect(book, coverRect);
+  if (!coverBmpPath.empty() && Storage.exists(coverBmpPath.c_str())) {
+    FsFile file;
+    if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
+      Bitmap bitmap(file);
+      if (bitmap.parseHeaders() == BmpReaderError::Ok) {
+        const Rect bitmapRect = fittedBitmapRect(bitmap, coverRect);
+        renderer.fillRoundedRect(coverRect.x, coverRect.y, coverRect.width, coverRect.height, kCoverCornerRadius,
+                                 backgroundColor);
+        renderer.fillRoundedRect(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height, kCoverCornerRadius,
+                                 Color::White);
+        renderer.drawBitmap(bitmap, bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height);
+        renderer.maskRoundedRectOutsideCorners(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height,
+                                               kCoverCornerRadius, backgroundColor);
+        renderer.drawRoundedRect(bitmapRect.x, bitmapRect.y, bitmapRect.width, bitmapRect.height, 1, kCoverCornerRadius,
+                                 true);
+        hasCover = true;
+      }
+      file.close();
+    }
+  }
+
+  if (!hasCover) {
+    drawMissingBookCover(renderer, coverRect, book);
+  }
+}
+
+bool DashboardTheme::estimatedTimeLeft(const BookReadingStats& stats, const float progressPercent, uint32_t& seconds) {
+  if (stats.estimatedTimeLeftSeconds > 0) {
+    seconds = stats.estimatedTimeLeftSeconds;
+    return true;
+  }
+  return fallbackEstimatedTimeLeft(stats, progressPercent, seconds);
+}
+
+bool DashboardTheme::showBookStatsForPath(const std::string& path) {
+  if (!SETTINGS.shouldTrackReadingStats()) return false;
+  if (FsHelpers::hasEpubExtension(path))
+    return BookStatsTracking::isBookEnabled(Epub::cachePathForFilePath(path, "/.crosspoint"));
+  if (FsHelpers::hasXtcExtension(path))
+    return BookStatsTracking::isBookEnabled(Xtc(path, "/.crosspoint").getCachePath());
+  return false;
+}
 
 Rect DashboardTheme::getHomeCoverRect(const GfxRenderer& renderer) {
   const auto& metrics = UITheme::getInstance().getMetrics();

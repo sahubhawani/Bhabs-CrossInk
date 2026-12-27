@@ -235,6 +235,7 @@ device model and build.
   - "Classic" - The original CrossInk theme (button devices only)
   - "Minimal" - A minimal theme with a large book cover
   - "Dashboard" - A dashboard-style home layout
+  - "Numbers" - Your progress as a grid of 100 squares, with tiles for time left, time read, speed, pages and sessions, and totals for all books (button devices only). The front buttons open **Menu**, **Read**, **Library** and **Browse**; Settings is in the menu. Hold the first button to switch to your previous book
   - "Lyra" - A theme with simple icons featuring your current book
   - "Lyra Extended" - Lyra, but displays 3 books instead of 1 on the **[Home Screen](#31-home-screen)**
   - "Lyra Carousel" - A carousel-based Lyra home layout

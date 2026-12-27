@@ -43,6 +43,7 @@ THEMES = {
     "carousel": 4,
     "dashboard": 6,
     "cover-grid": 7,
+    "numbers": 8,
 }
 
 
