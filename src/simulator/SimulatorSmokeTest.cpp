@@ -9477,6 +9477,85 @@ class SimulatorSmokeTest {
         std::_Exit(0);
     }
   }
+
+  // Plays the installed Sudoku app: opens it from Plugins, writes a number,
+  // leaves by holding Back, and expects the same game when it opens again.
+  void tickSudoku() {
+    using Button = MappedInputManager::Button;
+    struct SudokuStep {
+      const char* name;
+      Button button;
+      unsigned long holdMs = 60;
+      const char* activity = "DessenApp";
+    };
+    static constexpr SudokuStep steps[] = {
+        {"levels", Button::Confirm},
+        {"new-game", Button::Confirm},
+        {"left", Button::Left},
+        {"right", Button::Right},
+        {"up", Button::Up},
+        {"down", Button::Down},
+        {"keys", Button::Confirm},
+        {"key-row", Button::Down},
+        {"undo-key", Button::Right},
+        {"notes-key", Button::Right},
+        {"notes-on", Button::Confirm},
+        {"notes-row", Button::Down},
+        {"notes-again", Button::Left},
+        {"notes-off", Button::Confirm},
+        {"key-two", Button::Right},
+        {"played", Button::Confirm},
+        {"menu", Button::Back},
+        {"resume", Button::Confirm},
+        {"hold-back", Button::Back, 1300, "PluginCatalog"},
+        {"reopened", Button::Confirm},
+    };
+    static constexpr unsigned long SETTLE_MS = 700;
+    static size_t index = 0;
+    static int phase = 0;
+    static unsigned long phaseAt = 0;
+    static uint32_t playedHash = 0, previousHash = 0;
+    const auto screenHash = [] {
+      RenderLock lock;
+      const uint8_t* pixels = renderer.getFrameBuffer();
+      uint32_t hash = 2166136261u;
+      for (size_t i = 0; i < renderer.getBufferSize(); ++i) hash = (hash ^ pixels[i]) * 16777619u;
+      return hash;
+    };
+    const unsigned long elapsed = millis() - phaseAt;
+
+    if (phase == 0) {
+      SETTINGS.pluginsEnabled = 1;
+      SETTINGS.pluginHubPromptHidden = 1;
+      if (!activityManager.goToPlugins()) fail("Plugins did not open");
+    } else if (phase == 1) {
+      if (elapsed < SETTLE_MS) return;
+      mappedInputManager.simulatorInjectPress(steps[index].button);
+    } else if (phase == 2) {
+      if (elapsed < steps[index].holdMs) return;
+      mappedInputManager.simulatorInjectRelease(steps[index].button);
+    } else {
+      if (elapsed < SETTLE_MS) return;
+      const SudokuStep& step = steps[index];
+      const std::string_view name = step.name;
+      captureStatusBarScreen((std::string("sudoku-") + step.name).c_str());
+      if (!activityManager.isCurrentActivityNamed(step.activity)) fail("Sudoku step %s: wrong screen", step.name);
+      const uint32_t hash = screenHash();
+      if (hash == previousHash) fail("Sudoku step %s: nothing changed", step.name);
+      previousHash = hash;
+      if (name == "played") playedHash = hash;
+      if ((name == "resume" || name == "reopened") && hash != playedHash) {
+        fail("Sudoku step %s: the game was not kept", step.name);
+      }
+      if (++index == std::size(steps)) {
+        LOG_INF("SMOKE", "Simulator smoke test passed: Sudoku app");
+        std::_Exit(0);
+      }
+      phase = 0;
+    }
+    ++phase;
+    phaseAt = millis();
+  }
 #endif
 
   void tickCalibration() {
@@ -11240,6 +11319,10 @@ class SimulatorSmokeTest {
 #if CROSSINK_DESSEN_APPS
     if (std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_LAUNCHER")) {
       tickHomeLauncher();
+      return;
+    }
+    if (std::getenv("CROSSINK_SIMULATOR_SMOKE_SUDOKU")) {
+      tickSudoku();
       return;
     }
 #endif

@@ -55,6 +55,27 @@ if its on-reader download is unavailable.
 On X3 and X4, some plugins can replace the Home screen. See
 [Home Launchers](./home-launchers.md).
 
+## Play Sudoku
+
+`apps/sudoku` in the CrossInk source is a game for X3 and X4. Build it as
+described in [Home Launchers](./home-launchers.md#build-an-app), copy its folder
+to `/plugins/sudoku/`, and open **Home > Plugins > Sudoku**.
+
+| Button | On the grid | On the number keys |
+| --- | --- | --- |
+| Left and Right | Move across | Choose a key |
+| Side Up and Down | Move up and down | Change rows |
+| Confirm | Go to the number keys | Use the key |
+| Back | Menu | Return to the grid |
+
+- The small number on a key is how many of that digit are still to be placed.
+- With **Notes** on, a number key adds or removes a pencil note.
+- A corner mark means a number clashes with another one. **Check for mistakes**
+  in the menu also marks numbers that are wrong without a clash.
+- **Hint for this square** fills in the chosen square.
+- Numbers and notes are saved as you enter them. Holding **Back** for one second
+  leaves the game, and it continues where you were next time.
+
 ## Open and set up a plugin
 
 ### On the reader

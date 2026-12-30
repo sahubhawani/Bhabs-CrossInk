@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Generate puzzles.h, the graded puzzles built into the Sudoku app.
+
+    python3 apps/sudoku/make_puzzles.py
+
+A puzzle is graded by the techniques it needs, never by guessing:
+  easy    hidden singles, 38 clues
+  medium  hidden and naked singles, 30 clues
+  hard    also locked candidates and pairs; no clue can be removed
+A puzzle that logic solves has one solution; a search checks that again here.
+The app shuffles a puzzle before play, so each one gives a great many games.
+"""
+
+import random
+from itertools import combinations
+from pathlib import Path
+
+PER_LEVEL = 40
+SEED = 2026
+FULL = 0x1FF
+ROWS = [[r * 9 + c for c in range(9)] for r in range(9)]
+COLS = [[r * 9 + c for r in range(9)] for c in range(9)]
+BOXES = [[(b // 3 * 3 + k // 3) * 9 + b % 3 * 3 + k % 3 for k in range(9)] for b in range(9)]
+UNITS = ROWS + COLS + BOXES
+PEERS = [sorted({j for unit in UNITS if i in unit for j in unit} - {i}) for i in range(81)]
+EASY, MEDIUM, HARD = range(3)
+
+
+def candidates(grid):
+    marks = []
+    for i in range(81):
+        used = 0
+        for j in PEERS[i]:
+            used |= grid[j]
+        marks.append(0 if grid[i] else FULL & ~used)
+    return marks
+
+
+def reduce_candidates(marks):
+    """Locked candidates, then naked and hidden pairs. True when a mark went."""
+    def drop(cells, bits):
+        hit = [i for i in cells if marks[i] & bits]
+        for i in hit:
+            marks[i] &= ~bits
+        return bool(hit)
+
+    for unit in UNITS:
+        for d in range(9):
+            where = [i for i in unit if marks[i] >> d & 1]
+            if 2 <= len(where) <= 3:
+                for other in UNITS:
+                    if other is not unit and set(where) <= set(other):
+                        if drop(set(other) - set(where), 1 << d):
+                            return True
+        open_cells = [i for i in unit if marks[i]]
+        for a, b in combinations(open_cells, 2):
+            both = marks[a] | marks[b]
+            if both.bit_count() == 2 and drop(set(open_cells) - {a, b}, both):
+                return True
+        for d, e in combinations(range(9), 2):
+            pair = 1 << d | 1 << e
+            where = [i for i in open_cells if marks[i] & pair]
+            if len(where) == 2 and all(any(marks[i] >> x & 1 for i in where) for x in (d, e)):
+                if drop(where, FULL & ~pair):
+                    return True
+    return False
+
+
+def solves(clues, level):
+    """Whether the techniques of this level fill the whole grid."""
+    grid = clues[:]
+    marks = candidates(grid)
+    left = grid.count(0)
+    while left:
+        found = None
+        for unit in UNITS:
+            for d in range(9):
+                where = [i for i in unit if marks[i] >> d & 1]
+                if len(where) == 1:
+                    found = where[0], 1 << d
+                    break
+            if found:
+                break
+        if not found and level >= MEDIUM:
+            found = next(((i, m) for i, m in enumerate(marks) if m.bit_count() == 1), None)
+        if found:
+            i, bit = found
+            grid[i], marks[i] = bit, 0
+            for j in PEERS[i]:
+                marks[j] &= ~bit
+            left -= 1
+        elif level < HARD or not reduce_candidates(marks):
+            return False
+    return True
+
+
+def search(grid, limit, rng=None):
+    """Up to `limit` solutions, by search."""
+    marks = candidates(grid)
+    open_cells = [i for i in range(81) if not grid[i]]
+    if not open_cells:
+        return [grid[:]]
+    cell = min(open_cells, key=lambda i: marks[i].bit_count())
+    bits = [1 << d for d in range(9) if marks[cell] >> d & 1]
+    if rng:
+        rng.shuffle(bits)
+    found = []
+    for bit in bits:
+        grid[cell] = bit
+        found += search(grid, limit - len(found), rng)
+        if len(found) >= limit:
+            break
+    grid[cell] = 0
+    return found
+
+
+def make(level, rng):
+    solution = search([0] * 81, 1, rng)[0]
+    clues = solution[:]
+    target = {EASY: 38, MEDIUM: 30, HARD: 0}[level]
+    for i in rng.sample(range(81), 81):
+        if 81 - clues.count(0) == target:
+            break
+        clues[i] = 0
+        if not solves(clues, level):
+            clues[i] = solution[i]
+    if target and 81 - clues.count(0) != target:
+        return None
+    if level > EASY and solves(clues, level - 1):
+        return None  # belongs to an easier level
+    assert search(clues[:], 2) == [solution]
+    return solution, clues
+
+
+def pack(solution, clues):
+    """41 bytes of digits, two to a byte with the low half first, then 11 bytes of clue bits."""
+    digits = [bit.bit_length() for bit in solution] + [0]
+    data = [digits[i] | digits[i + 1] << 4 for i in range(0, 82, 2)]
+    return data + [sum(1 << k for k in range(8) if i + k < 81 and clues[i + k]) for i in range(0, 81, 8)]
+
+
+def main():
+    rng = random.Random(SEED)
+    lines = [
+        "// Generated by make_puzzles.py. Do not edit.",
+        "#pragma once",
+        "",
+        f"enum {{ LEVELS = 3, PUZZLES_PER_LEVEL = {PER_LEVEL}, PUZZLE_BYTES = 52 }};",
+        "",
+        "// Easy, medium, hard. 41 bytes of solution digits, then 11 bytes of clue bits.",
+        "// clang-format off",
+        "static const unsigned char puzzles[LEVELS][PUZZLES_PER_LEVEL][PUZZLE_BYTES] = {",
+    ]
+    for level in (EASY, MEDIUM, HARD):
+        made = []
+        while len(made) < PER_LEVEL:
+            if puzzle := make(level, rng):
+                made.append(puzzle)
+        clue_counts = [81 - clues.count(0) for _, clues in made]
+        print(f"level {level}: {len(made)} puzzles, {min(clue_counts)}-{max(clue_counts)} clues")
+        lines.append("  {")
+        lines += ["    {" + ",".join(map(str, pack(*puzzle))) + "}," for puzzle in made]
+        lines.append("  },")
+    lines += ["};", "// clang-format on", ""]
+    Path(__file__).with_name("puzzles.h").write_text("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()
